@@ -299,6 +299,8 @@ No Render: crie uma instância Postgres, crie os bancos `catalogo` e `pedido` (o
 
 O código usa `ddl-auto=update`; o seed do catálogo roda só se a tabela estiver vazia, então restart não duplica produtos. O pedido-service persiste pedidos no PostgreSQL. O Render Postgres Free expira em 30 dias; para um projeto durável, use um banco externo ou plano pago e faça backup/export.
 
+No Render, validei com uma instância Free `micro-pg2`, com os bancos `catalogo` e `pedido`, e as variáveis `SPRING_PROFILES_ACTIVE=postgres`, `JDBC_DATABASE_URL`, `DB_USER` e `DB_PASSWORD` nas duas envs (a senha fica só na variável de ambiente, no Git). Depois do deploy, um restart do pedido-service manteve os pedidos `1` e `2` na tabela `pedidos`.
+
 Manter um banco por serviço é a regra; usar dois bancos no mesmo Postgres é aceitável para um portfólio, mas em produção prefira a separação/ política da instituição.
 
 ### Testes
@@ -327,6 +329,7 @@ Para testar o 503 no Render: suspenda o catálogo (`Settings` → `Suspend Servi
 | Render (antes da correção) | 19 checagens, incluindo casos de erro | Encontrou 2 anomalias: quantidade nula/faltando retornava 500; quantidade 0 ou negativa era aceita (total 0 ou negativo) |
 | Local (após correção) | Validação e fluxo principal | 10/10 |
 | Render (após correção) | 20 checagens: catálogo, pedidos válidos, validações 400, produto inexistente 404 e lista final | 20/20 |
+| Render (Postgres, f02bcd6) | 10/10 smoke, JSON malformado 400 com `{"error":"JSON malformado"}`, restart do pedido-service e leitura dos pedidos 1 e 2 no banco | ok |
 | Local (unitário) | Controller/handler: 200 com total, 400 com campo, 400 de JSON malformado, 503 + Retry-After, 404 | 6/6 |
 | Local (Postgres via Docker) | Pedido sobrevive a restart do pedido; restart do catálogo não duplica produtos | ok |
 | Smoke final | 10 checagens contra serviços acordados | 10/10 |
