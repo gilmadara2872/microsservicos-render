@@ -8,9 +8,9 @@ PEDIDO_ID="${PEDIDO_ID:-srv-dcjm32s0916s73bah1ug}"
 COMMIT="${1:-$(git rev-parse HEAD)}"
 
 echo "Deployando catalogo-service ($CATALOGO_ID) em $COMMIT"
-render deploys create "$CATALOGO_ID" --commit "$COMMIT" --wait
+render deploys create "$CATALOGO_ID" --commit "$COMMIT" --wait --confirm
 
 echo "Deployando pedido-service ($PEDIDO_ID) em $COMMIT"
-render deploys create "$PEDIDO_ID" --commit "$COMMIT" --wait
+render deploys create "$PEDIDO_ID" --commit "$COMMIT" --wait --confirm
 
 echo "Concluído. Rode ./scripts/warm.sh e ./scripts/smoke.sh."
