@@ -5,6 +5,15 @@ Sistema de loja com dois microsserviços Spring Boot, cada um com seu próprio b
 - `catalogo-service` (porta 8081 local): produtos e preços.
 - `pedido-service` (porta 8082 local): registra pedidos e consulta o catálogo por HTTP.
 
+## Perfil do projeto
+
+Este é um projeto acadêmico/portfólio para demonstração, não um sistema de produção.
+
+- No plano Free, cada serviço dorme após 15 minutos sem tráfego e acorda em ~1 minuto. Neste ambiente, o catálogo levou ~39s e o pedido ~69s para responder no primeiro acesso.
+- Dois serviços 24/7 consomem ~1440h/mês; o Free tem 750h compartilhadas. Manter os dois acordados sempre esgota a cota em ~15 dias e o Render suspende todos os Free até o mês seguinte.
+- O H2 é em memória: produtos 1-3 são re-seedados, mas pedidos somem em sleep/restart. A opção com Postgres está em "Persistência opcional".
+- Para uma demo, rode `./scripts/warm.sh` antes de mostrar. Para uso real, use Postgres e/ou plano pago.
+
 ## Links em produção
 
 | Serviço | URL |
@@ -13,7 +22,9 @@ Sistema de loja com dois microsserviços Spring Boot, cada um com seu próprio b
 | Pedidos | https://pedido-service-td0l.onrender.com |
 | Repositório | https://github.com/gilmadara2872/microsservicos-render |
 
-Ambos hospedados no Render, plano Free, região Oregon. O código em execução é o commit `7a10691` (validação de pedidos). Os serviços free dormem após 15 minutos sem acesso; a primeira requisição pode levar cerca de 1 minuto para acordar.
+Ambos hospedados no Render, plano Free, região Oregon. Último commit de código: `7a10691`; o `0335e46` é só documentação. Os serviços free dormem após 15 minutos sem acesso; a primeira requisição pode levar cerca de 1 minuto para acordar.
+
+> Status verificado em 20/12/2026: o primeiro acesso pode retornar 502 durante o wake-up; depois de ~40-70s as URLs voltaram 200 e um POST válido retornou 200 com total 240.00. Rode `./scripts/warm.sh` antes de testar.
 
 ## Arquitetura
 
@@ -37,7 +48,7 @@ O `pedido-service` guarda apenas o `produtoId`, não os dados do produto. Para c
 - Java 21
 - Spring Boot 4.1.4 (Spring Web, Spring Data JPA, Actuator, Validation)
 - Maven 3.9+
-- H2 em memória
+- H2 em memória (padrão) ou PostgreSQL (perfil `postgres`, opcional)
 - Docker multi-etapa (build com Maven, imagem final com JRE)
 - Git/GitHub
 - Render (Web Services Docker, plano Free)
@@ -48,6 +59,9 @@ O `pedido-service` guarda apenas o `produtoId`, não os dados do produto. Para c
 microsservicos-render/
 ├── README.md
 ├── .gitignore
+├── scripts/
+│   ├── warm.sh
+│   └── smoke.sh
 ├── catalogo-service/
 │   ├── Dockerfile
 │   ├── .dockerignore
@@ -58,7 +72,9 @@ microsservicos-render/
 │       │   ├── Produto.java
 │       │   ├── ProdutoRepository.java
 │       │   └── ProdutoController.java
-│       └── resources/application.properties
+│       └── resources/
+│           ├── application.properties
+│           └── application-postgres.properties
 └── pedido-service/
     ├── Dockerfile
     ├── .dockerignore
@@ -70,8 +86,13 @@ microsservicos-render/
         │   ├── PedidoRepository.java
         │   ├── PedidoRequest.java
         │   ├── ProdutoDTO.java
-        │   └── PedidoController.java
-        └── resources/application.properties
+        │   ├── PedidoController.java
+        │   └── ApiExceptionHandler.java
+        ├── resources/
+        │   ├── application.properties
+        │   └── application-postgres.properties
+        └── test/java/br/edu/faculdade/pedido/
+            └── PedidoControllerTest.java
 ```
 
 ## Rodar localmente
@@ -112,6 +133,18 @@ docker run -d --name pedido --network micro -p 8082:8082 -e PORT=8082 \
 ```
 
 O `Dockerfile` usa build multi-etapa: Maven compila o jar na primeira etapa e a imagem final tem apenas o JRE. O `JAVA_TOOL_OPTIONS` limita o heap para 192 MB, dentro do limite de 512 MB do plano Free.
+
+### Com PostgreSQL (opcional)
+
+```bash
+cd catalogo-service
+SPRING_PROFILES_ACTIVE=postgres \
+JDBC_DATABASE_URL=jdbc:postgresql://localhost:5433/catalogo \
+DB_USER=postgres DB_PASSWORD=postgres \
+mvn spring-boot:run
+```
+
+No pedido-service, use o banco `pedido` e `CATALOGO_URL=http://localhost:8081`. O perfil `postgres` só ativa se você definir `SPRING_PROFILES_ACTIVE=postgres`; o padrão continua H2.
 
 ## API
 
@@ -211,6 +244,8 @@ Os dois serviços foram criados como Web Services Docker a partir deste reposit�
 
 No `pedido-service`, a variável de ambiente `CATALOGO_URL` aponta para a URL pública do catálogo, sem barra no final. O Spring converte `CATALOGO_URL` em `catalogo.url` automaticamente.
 
+Para usar o perfil `postgres`, adicione `SPRING_PROFILES_ACTIVE=postgres`, `JDBC_DATABASE_URL`, `DB_USER` e `DB_PASSWORD` em cada serviço, apontando para os bancos `catalogo` e `pedido`. Veja "Persistência opcional com PostgreSQL". A imagem já inclui o driver PostgreSQL.
+
 O build usa o `Dockerfile` de cada pasta (multi-etapa). A aplicação lê a porta da variável `PORT` do Render (`server.port=${PORT:8081}` ou `8082`); o Render entrega a porta `10000` em execução.
 
 Atualizações:
@@ -230,17 +265,58 @@ render deploys create srv-dcjm30qfngtc73earmi0 --commit <commit> --wait
 
 Para que o push dispare automaticamente, reconecte o repositório GitHub no serviço no dashboard e mantenha **Auto-Deploy** em Yes.
 
+Depois do deploy, rode `./scripts/warm.sh` e `./scripts/smoke.sh`. As mudanças de código (handler, perfil Postgres, scripts) só valem depois que o Render terminar o deploy e a instância acordar.
+
+### Operação: acordar e testar
+
+Antes de demonstrar, acorde na ordem certa:
+
+```bash
+./scripts/warm.sh
+./scripts/smoke.sh
+```
+
+`warm.sh` espera o catálogo em `/produtos` e só depois o pedido em `/pedidos` (até 120s, com tentativas de 5s). `smoke.sh` roda 10 checagens: catálogo, lista de pedidos, POST válido, total, 400 de quantidade faltante/zero, 404 de produto inexistente e 400 de ID não numérico.
+
+Se um `curl` isolado retornar 502 no primeiro toque, pode ser wake-up; espere e repita. Se o 503 aparecer, o catálogo provavelmente está dormindo/suspenso ou `CATALOGO_URL` está errada; acorde o catálogo primeiro.
+
+### Persistência opcional com PostgreSQL
+
+O padrão continua H2 em memória (rápido, sem dependências). Para que pedidos sobrevivam a restart/redeploy, ative o perfil `postgres` nos dois serviços e aponte cada um para seu banco:
+
+```bash
+# exemplo local com Docker
+docker run -d --name micro-pg -e POSTGRES_PASSWORD=postgres -p 5433:5432 postgres:16
+docker exec micro-pg psql -U postgres -c 'CREATE DATABASE catalogo;' -c 'CREATE DATABASE pedido;'
+```
+
+No Render: crie uma instância Postgres, crie os bancos `catalogo` e `pedido` (ou use dois bancos no mesmo instance) e configure, em cada serviço:
+
+- `SPRING_PROFILES_ACTIVE=postgres`
+- `JDBC_DATABASE_URL=jdbc:postgresql://<host>:<port>/<banco>`
+- `DB_USER` e `DB_PASSWORD`
+
+O código usa `ddl-auto=update`; o seed do catálogo roda só se a tabela estiver vazia, então restart não duplica produtos. O pedido-service persiste pedidos no PostgreSQL. O Render Postgres Free expira em 30 dias; para um projeto durável, use um banco externo ou plano pago e faça backup/export.
+
+Manter um banco por serviço é a regra; usar dois bancos no mesmo Postgres é aceitável para um portfólio, mas em produção prefira a separação/ política da instituição.
+
+### Testes
+
+- `cd pedido-service && mvn test`: 5 testes de controller/handler (200 com total, 400 com campo, 503 com `Retry-After` para catálogo 500, 404 de produto e 503 direto para conexão recusada).
+- `./scripts/smoke.sh`: 10 checagens contra os serviços acordados.
+- `./scripts/warm.sh`: wake-up controlado.
+
 ### Limitações do Free
 
 - O serviço dorme após 15 minutos sem tráfego e acorda em ~1 minuto na primeira requisição.
-- 750 horas de instância gratuita por mês, compartilhadas entre os serviços. Não use monitores de ping externo.
+- 750 horas de instância gratuita por mês, compartilhadas entre os serviços. Dois serviços 24/7 consomem ~1440h/mês; é fácil esgotar e o Render suspende todos os Free até o mês seguinte. Não use monitores de ping externo para manter tudo acordado.
 - 512 MB de RAM e menos de 1 CPU por serviço. O Dockerfile limita o heap do Java para 192 MB.
-- 5 GB de banda e minutos de build por mês.
-- O H2 é em memória: os pedidos somem quando o serviço dorme, reinicia ou é redesenhado. Não há disco persistente no Free.
+- 5 GB de banda e 500 minutos de build por mês.
+- O H2 é em memória: os pedidos somem quando o serviço dorme, reinicia ou é redesenhado. Não há disco persistente no Free. Com o perfil Postgres, os pedidos ficam no banco.
 - Os dois serviços ficam públicos, sem login. Não coloque dados sensíveis nem segredos neles.
-- A documentação atual indica que o Free não exige cartão; se o cadastro pedir algo, siga o fluxo oficial.
+- Se o cadastro pedir cartão, siga o fluxo oficial; o Free não é um teste de carga.
 
-Para testar o 503 no Render: suspenda o catálogo (`Settings` → `Suspend Service`), faça um POST em `/pedidos` (deve voltar 503 em ~5 s) e use `Resume Service`.
+Para testar o 503 no Render: suspenda o catálogo (`Settings` → `Suspend Service`), faça um POST em `/pedidos` (deve voltar 503, geralmente imediato ou até ~5s) e use `Resume Service`. Com o catálogo dormindo, o pedido pode responder na hora; os 5s são só o teto do timeout de conexão.
 
 ## Testes realizados
 
@@ -250,12 +326,15 @@ Para testar o 503 no Render: suspenda o catálogo (`Settings` → `Suspend Servi
 | Render (antes da correção) | 19 checagens, incluindo casos de erro | Encontrou 2 anomalias: quantidade nula/faltando retornava 500; quantidade 0 ou negativa era aceita (total 0 ou negativo) |
 | Local (após correção) | Validação e fluxo principal | 10/10 |
 | Render (após correção) | 20 checagens: catálogo, pedidos válidos, validações 400, produto inexistente 404 e lista final | 20/20 |
+| Local (unitário) | Controller/handler: 200 com total, 400 com campo, 503 + Retry-After, 404 | 5/5 |
+| Local (Postgres via Docker) | Pedido sobrevive a restart do pedido; restart do catálogo não duplica produtos | ok |
+| Smoke final | 10 checagens contra serviços acordados | 10/10 |
 
-A correção adicionou `spring-boot-starter-validation`, `@NotNull` e `@Positive` em `PedidoRequest`, e `@Valid` no parâmetro do controller. Com isso, quantidade faltante/nula/zero/negativa e produtoId nulo retornam 400, em vez de 500 ou aceitar valores inválidos.
+A correção adicionou `spring-boot-starter-validation`, `@NotNull` e `@Positive` em `PedidoRequest`, `@Valid` no parâmetro do controller e um `@RestControllerAdvice` que devolve o campo inválido no 400 e 503 com `Retry-After` quando o catálogo está fora do ar/5xx. Com isso, quantidade faltante/nula/zero/negativa e produtoId nulo retornam 400 com mensagem, em vez de 500 ou aceitar valores inválidos.
 
 No deploy corrigido, os Logs mostram apenas `WARN` de `MethodArgumentNotValidException` para as respostas 400 esperadas, sem `ERROR`/500. Os 500 antigos aparecem no log do deploy anterior (17:56), antes da correção.
 
-Para reproduzir localmente:
+Para reproduzir localmente com H2:
 
 ```bash
 # catálogo
@@ -276,25 +355,29 @@ curl -i -X POST http://localhost:8082/pedidos \
   -d '{"produtoId":2,"quantidade":0}'
 ```
 
-Para testar o 503 localmente, pare o `catalogo-service` e repita o POST; deve retornar 503. O `RestClient` tem timeout de conexão de 5 s e leitura de 60 s (o tempo de leitura permite que o catálogo acorde no Render). Com o catálogo parado, a conexão falha em ~5 s e o pedido responde 503.
+Para testar o 503 localmente, pare o `catalogo-service` e repita o POST; deve retornar 503 com `Retry-After: 60`. O `RestClient` tem timeout de conexão de 5 s e leitura de 60 s (o tempo de leitura permite que o catálogo acorde no Render). Com o catálogo parado, a conexão é recusada em poucos milissegundos e o pedido responde 503; se o pacote travar, o teto é ~5s.
 
 ## Correções em relação ao PDF
 
 - O `Dtos.java` do PDF tinha duas classes `public` no mesmo arquivo, o Java não compila. Separado em `PedidoRequest.java` e `ProdutoDTO.java`.
 - O `RestClient` sem timeout travava quando o catálogo caía. Adicionados timeout de conexão (5 s) e leitura (60 s).
 - Faltava validação de entrada: quantidade nula/faltando gerava 500 e quantidade 0/negativa era aceita. Adicionada validação com Bean Validation, retornando 400.
+- O 400 de validação voltava genérico e o 503 não informava quando tentar de novo. Adicionado `@RestControllerAdvice`: 400 com campo/mensagem e 503 com `Retry-After: 60` para catálogo fora do ar/5xx.
+- Adicionado perfil `postgres` nos dois serviços, seed do catálogo protegido contra duplicação em restart, scripts `warm.sh`/`smoke.sh` e testes de controller/handler.
 - Corrigidos detalhes do Dockerfile (`COPY pom.xml .` e espaços em `JAVA_TOOL_OPTIONS`).
-- README atualizado com URLs públicas, referência de API, deploy, testes e troubleshooting.
+- README atualizado com URLs públicas, referência de API, deploy, testes, troubleshooting, Postgres e limites do Free.
 
 ## Problemas comuns
 
-- **503 no pedido:** catálogo dormindo/suspenso ou `CATALOGO_URL` errada. Abra a URL do catálogo para acordá-lo; confira se a variável tem `https`, a URL correta e sem barra no final.
-- **404 no pedido:** produto inexistente (use 1, 2 ou 3) ou URL do serviço errada.
-- **400 no pedido:** `produtoId` ou `quantidade` faltando/nulo, quantidade zero/negativa ou JSON malformado.
-- **400 no catálogo:** id de produto não numérico.
-- **Primeira requisição lenta:** hibernação do Free; aguarde ~1 minuto.
-- **Build falhou:** confira Root Directory, Dockerfile e a aba Logs. "No open ports detected" indica que a aplicação não está usando a porta `PORT` (o código atual usa).
-- **Dados sumiram:** esperado com H2 em memória e Free; um restart/redeploy zera os pedidos.
+- **502 no primeiro toque:** pode ser wake-up do Free, não necessariamente serviço excluído. Espere ~1-2 min e repita; se persistir, veja dashboard/Logs.
+- **503 no pedido:** catálogo dormindo/suspenso ou `CATALOGO_URL` errada. Acorde o catálogo primeiro (`./scripts/warm.sh` ou abra `/produtos` até 200), depois o pedido. O erro pode vir imediato (conexão recusada) ou em até ~5s (timeout de conexão); os 60s de leitura não evitam a recusa. Confira `https`, URL base e sem barra final.
+- **404 no pedido:** produto inexistente (use 1, 2 ou 3) ou URL do serviço errada. Com Postgres/H2, o catálogo semeia 1-3; produtos adicionados manualmente podem desaparecer se o catálogo reiniciar no H2.
+- **400 no pedido:** `produtoId` ou `quantidade` faltando/nulo, quantidade zero/negativa, ID não numérico ou JSON malformado. Com o advice, a resposta indica o campo; sem ele, o Spring retorna 400 genérico.
+- **400 no catálogo:** id de produto não numérico. Use número ou `POST /produtos` para criar.
+- **Primeira requisição lenta:** hibernação do Free; aguarde ~1 minuto. Não faça retry em loop apertado.
+- **Build falhou:** confira Root Directory (`catalogo-service` ou `pedido-service`), Dockerfile e Logs. "No open ports detected" indica que a aplicação não está usando a porta `PORT` (o código usa `${PORT:8081/8082}`).
+- **Dados sumiram:** com H2, produtos 1-3 são re-seedados e pedidos somem em sleep/restart. Com Postgres, os pedidos persistem; o seed do catálogo não duplica.
+- **Pedido deu 500 com catálogo 5xx:** corrigido para 503 com `Retry-After`; se ainda aparecer, veja Logs e confirme se o deploy pegou a nova versão.
 - **Preciso ver logs:** dashboard do Render → Logs, ou `render logs --resources <id> --limit 200 --output text`.
 
 ## Segurança

@@ -18,9 +18,11 @@ public class CatalogoServiceApplication {
     @Bean
     CommandLineRunner seed(ProdutoRepository repo) {
         return args -> {
-            repo.save(new Produto("Notebook", new BigDecimal("3500.00"), 10));
-            repo.save(new Produto("Mouse", new BigDecimal("80.00"), 50));
-            repo.save(new Produto("Teclado", new BigDecimal("150.00"), 30));
+            if (repo.count() == 0) {
+                repo.save(new Produto("Notebook", new BigDecimal("3500.00"), 10));
+                repo.save(new Produto("Mouse", new BigDecimal("80.00"), 50));
+                repo.save(new Produto("Teclado", new BigDecimal("150.00"), 30));
+            }
         };
     }
 }
