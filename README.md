@@ -22,7 +22,7 @@ Este é um projeto acadêmico/portfólio para demonstração, não um sistema de
 | Pedidos | https://pedido-service-td0l.onrender.com |
 | Repositório | https://github.com/gilmadara2872/microsservicos-render |
 
-Ambos hospedados no Render, plano Free, região Oregon. Último commit de código: `7a10691`; o `0335e46` é só documentação. Os serviços free dormem após 15 minutos sem acesso; a primeira requisição pode levar cerca de 1 minuto para acordar.
+Ambos hospedados no Render, plano Free, região Oregon. O branch `main` contém o código atual; confira o SHA do último deploy no dashboard. Os serviços free dormem após 15 minutos sem acesso; a primeira requisição pode levar cerca de 1 minuto para acordar.
 
 > Status verificado em 20/12/2026: o primeiro acesso pode retornar 502 durante o wake-up; depois de ~40-70s as URLs voltaram 200 e um POST válido retornou 200 com total 240.00. Rode `./scripts/warm.sh` antes de testar.
 
