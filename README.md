@@ -265,7 +265,7 @@ render deploys create srv-dcjm30qfngtc73earmi0 --commit <commit> --wait
 
 Para que o push dispare automaticamente, reconecte o repositório GitHub no serviço no dashboard e mantenha **Auto-Deploy** em Yes.
 
-Depois do deploy, rode `./scripts/warm.sh` e `./scripts/smoke.sh`. As mudanças de código (handler, perfil Postgres, scripts) só valem depois que o Render terminar o deploy e a instância acordar.
+Depois do deploy, rode `./scripts/warm.sh` e `./scripts/smoke.sh`. As mudanças de código (handler, perfil Postgres, scripts) só valem depois que o Render terminar o deploy e a instância acordar. Se o auto-deploy não disparar, use o botão **Manual deploy** do serviço ou `render deploys create <service-id> --commit <sha> --wait`. Até essa implantação, as URLs podem continuar respondendo na versão anterior (por exemplo, 400 genérico na validação).
 
 ### Operação: acordar e testar
 
