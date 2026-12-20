@@ -13,6 +13,8 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 
+import jakarta.validation.Valid;
+
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -35,7 +37,7 @@ public class PedidoController {
     }
 
     @PostMapping
-    public Pedido criar(@RequestBody PedidoRequest req) {
+    public Pedido criar(@Valid @RequestBody PedidoRequest req) {
         ProdutoDTO produto;
         try {
             // Liga para o catalogo: GET /produtos/{id}
