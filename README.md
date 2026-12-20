@@ -303,7 +303,7 @@ Manter um banco por serviço é a regra; usar dois bancos no mesmo Postgres é a
 
 ### Testes
 
-- `cd pedido-service && mvn test`: 5 testes de controller/handler (200 com total, 400 com campo, 503 com `Retry-After` para catálogo 500, 404 de produto e 503 direto para conexão recusada).
+- `cd pedido-service && mvn test`: 6 testes de controller/handler (200 com total, 400 com campo, 400 de JSON malformado, 503 com `Retry-After` para catálogo 500, 404 de produto e 503 direto para conexão recusada).
 - `./scripts/smoke.sh`: 10 checagens contra os serviços acordados.
 - `./scripts/warm.sh`: wake-up controlado.
 
@@ -327,7 +327,7 @@ Para testar o 503 no Render: suspenda o catálogo (`Settings` → `Suspend Servi
 | Render (antes da correção) | 19 checagens, incluindo casos de erro | Encontrou 2 anomalias: quantidade nula/faltando retornava 500; quantidade 0 ou negativa era aceita (total 0 ou negativo) |
 | Local (após correção) | Validação e fluxo principal | 10/10 |
 | Render (após correção) | 20 checagens: catálogo, pedidos válidos, validações 400, produto inexistente 404 e lista final | 20/20 |
-| Local (unitário) | Controller/handler: 200 com total, 400 com campo, 503 + Retry-After, 404 | 5/5 |
+| Local (unitário) | Controller/handler: 200 com total, 400 com campo, 400 de JSON malformado, 503 + Retry-After, 404 | 6/6 |
 | Local (Postgres via Docker) | Pedido sobrevive a restart do pedido; restart do catálogo não duplica produtos | ok |
 | Smoke final | 10 checagens contra serviços acordados | 10/10 |
 
@@ -364,6 +364,7 @@ Para testar o 503 localmente, pare o `catalogo-service` e repita o POST; deve re
 - O `RestClient` sem timeout travava quando o catálogo caía. Adicionados timeout de conexão (5 s) e leitura (60 s).
 - Faltava validação de entrada: quantidade nula/faltando gerava 500 e quantidade 0/negativa era aceita. Adicionada validação com Bean Validation, retornando 400.
 - O 400 de validação voltava genérico e o 503 não informava quando tentar de novo. Adicionado `@RestControllerAdvice`: 400 com campo/mensagem e 503 com `Retry-After: 60` para catálogo fora do ar/5xx.
+- JSON malformado agora também volta 400 com `{"error":"JSON malformado"}` em vez do corpo genérico do Spring.
 - Adicionado perfil `postgres` nos dois serviços, seed do catálogo protegido contra duplicação em restart, scripts `warm.sh`/`smoke.sh` e testes de controller/handler.
 - Corrigidos detalhes do Dockerfile (`COPY pom.xml .` e espaços em `JAVA_TOOL_OPTIONS`).
 - README atualizado com URLs públicas, referência de API, deploy, testes, troubleshooting, Postgres e limites do Free.
@@ -373,7 +374,7 @@ Para testar o 503 localmente, pare o `catalogo-service` e repita o POST; deve re
 - **502 no primeiro toque:** pode ser wake-up do Free, não necessariamente serviço excluído. Espere ~1-2 min e repita; se persistir, veja dashboard/Logs.
 - **503 no pedido:** catálogo dormindo/suspenso ou `CATALOGO_URL` errada. Acorde o catálogo primeiro (`./scripts/warm.sh` ou abra `/produtos` até 200), depois o pedido. O erro pode vir imediato (conexão recusada) ou em até ~5s (timeout de conexão); os 60s de leitura não evitam a recusa. Confira `https`, URL base e sem barra final.
 - **404 no pedido:** produto inexistente (use 1, 2 ou 3) ou URL do serviço errada. Com Postgres/H2, o catálogo semeia 1-3; produtos adicionados manualmente podem desaparecer se o catálogo reiniciar no H2.
-- **400 no pedido:** `produtoId` ou `quantidade` faltando/nulo, quantidade zero/negativa, ID não numérico ou JSON malformado. Com o advice, a resposta indica o campo; sem ele, o Spring retorna 400 genérico.
+- **400 no pedido:** `produtoId` ou `quantidade` faltando/nulo, quantidade zero/negativa, ID não numérico ou JSON malformado. Com o advice, a resposta indica o campo; no JSON malformado, o corpo volta `{"error":"JSON malformado"}`.
 - **400 no catálogo:** id de produto não numérico. Use número ou `POST /produtos` para criar.
 - **Primeira requisição lenta:** hibernação do Free; aguarde ~1 minuto. Não faça retry em loop apertado.
 - **Build falhou:** confira Root Directory (`catalogo-service` ou `pedido-service`), Dockerfile e Logs. "No open ports detected" indica que a aplicação não está usando a porta `PORT` (o código usa `${PORT:8081/8082}`).

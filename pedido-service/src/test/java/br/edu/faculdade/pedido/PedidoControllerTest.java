@@ -76,6 +76,25 @@ class PedidoControllerTest {
     }
 
     @Test
+    void jsonMalformadoRetorna400ComMensagem() throws Exception {
+        PedidoRepository repo = mock(PedidoRepository.class);
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = bindTo(builder).build();
+        RestClient catalogo = builder.baseUrl("http://catalogo-test").build();
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new PedidoController(repo, catalogo))
+                .setControllerAdvice(new ApiExceptionHandler())
+                .build();
+
+        mockMvc.perform(post("/pedidos")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"produtoId\":2,,}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("JSON malformado"));
+
+        server.verify();
+    }
+
+    @Test
     void catalogoCom500Retorna503ComRetryAfter() throws Exception {
         PedidoRepository repo = mock(PedidoRepository.class);
         RestClient.Builder builder = RestClient.builder();
